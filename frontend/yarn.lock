@@ -3299,15 +3299,15 @@ __metadata:
   languageName: node
   linkType: hard
 
-"i18next@npm:^26.5.11":
-  version: 26.5.11
-  resolution: "i18next@npm:26.5.11"
+"i18next@npm:^27.2.10":
+  version: 27.2.10
+  resolution: "i18next@npm:27.2.10"
   peerDependencies:
     typescript: ^5 || ^6 || ^7
   peerDependenciesMeta:
     typescript:
       optional: true
-  checksum: 10c0/b2ecb58a38420530d928d93761efc1d4e966f24cf99518df843f5b8797be135d7b6defb01ca97b61bf2bc614a6fab56bd874032b42567ae22cfa84909c2187cd
+  checksum: 10c0/4430d71b4011f270b4c4fb7824a2fe2f5e91ed769ff2b5e40277927dc5916479941c62f2bcf7628b787771d4e055f54fdafc349e7f639b688af5550a1557f924
   languageName: node
   linkType: hard
 
@@ -5294,7 +5294,7 @@ __metadata:
     eslint: "npm:^10.16.0"
     globals: "npm:17.14.0"
     happy-dom: "npm:^21.0.4"
-    i18next: "npm:^26.5.11"
+    i18next: "npm:^27.2.10"
     i18next-browser-languagedetector: "npm:^8.3.1"
     i18next-http-backend: "npm:^4.1.2"
     junit-report-merger: "npm:^9.0.3"
