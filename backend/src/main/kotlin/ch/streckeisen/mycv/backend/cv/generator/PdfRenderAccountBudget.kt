@@ -28,24 +28,29 @@ class PdfRenderAccountBudget(
             { row, _ -> Window(row.getObject("reset_at", OffsetDateTime::class.java), row.getInt("request_count")) },
             accountId
         ).singleOrNull()
-        if (window == null) {
-            jdbc.update(
-                "INSERT INTO pdf_render_account_budget (account_id, reset_at, request_count) VALUES (?, ?, 1)",
-                accountId, now.plus(properties.accountWindow)
-            )
-        } else if (!now.isBefore(window.resetAt)) {
-            jdbc.update(
-                "UPDATE pdf_render_account_budget SET reset_at = ?, request_count = 1 WHERE account_id = ?",
-                now.plus(properties.accountWindow), accountId
-            )
-        } else if (window.requestCount < properties.maxRequestsPerAccount) {
-            jdbc.update(
-                "UPDATE pdf_render_account_budget SET request_count = request_count + 1 WHERE account_id = ?",
-                accountId
-            )
-        } else {
-            val remaining = Duration.between(now, window.resetAt)
-            return remaining.toSeconds() + if (remaining.nano == 0) 0 else 1
+        when {
+            window == null -> {
+                jdbc.update(
+                    "INSERT INTO pdf_render_account_budget (account_id, reset_at, request_count) VALUES (?, ?, 1)",
+                    accountId, now.plus(properties.accountWindow)
+                )
+            }
+            !now.isBefore(window.resetAt) -> {
+                jdbc.update(
+                    "UPDATE pdf_render_account_budget SET reset_at = ?, request_count = 1 WHERE account_id = ?",
+                    now.plus(properties.accountWindow), accountId
+                )
+            }
+            window.requestCount < properties.maxRequestsPerAccount -> {
+                jdbc.update(
+                    "UPDATE pdf_render_account_budget SET request_count = request_count + 1 WHERE account_id = ?",
+                    accountId
+                )
+            }
+            else -> {
+                val remaining = Duration.between(now, window.resetAt)
+                return remaining.toSeconds() + if (remaining.nano == 0) 0 else 1
+            }
         }
         return null
     }

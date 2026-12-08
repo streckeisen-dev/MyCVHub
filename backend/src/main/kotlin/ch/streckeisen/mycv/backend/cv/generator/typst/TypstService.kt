@@ -54,43 +54,58 @@ class TypstService internal constructor(
             try {
                 process.outputStream.close()
                 val output = readOutput(process.inputStream)
-                val result = withTimeoutOrNull(properties.timeout.toMillis()) {
-                    while (process.isAlive || !output.isDone) {
-                        children.refresh()
-                        if (output.isCompletedExceptionally) {
-                            output.await()
-                        }
-                        delay(PROCESS_POLL_MILLIS)
-                    }
-                    if (process.exitValue() != 0) {
-                        failed("exit", startedAt, process.exitValue())
-                    } else {
-                        Result.success(output.await())
-                    }
-                }
-                return@withContext result ?: run {
-                    timeouts.increment()
-                    failed("timeout", startedAt)
-                }
+                return@withContext awaitResult(process, children, output, startedAt)
             } catch (_: PdfOutputLimitExceeded) {
                 return@withContext failed("output_limit", startedAt)
             } catch (_: IOException) {
                 return@withContext failed("output_io", startedAt)
             } finally {
                 withContext(NonCancellable) {
-                    val exited = try {
-                        stop(root, children)
-                    } catch (_: RuntimeException) {
-                        false
-                    }
-                    if (!exited) {
-                        workspace.retain()
-                        cleanupFailures.increment()
-                        logger.error { "PDF renderer exit unconfirmed; render slot quarantined" }
-                    }
+                    cleanUp(workspace, root, children)
                 }
             }
         }
+
+    private suspend fun awaitResult(
+        process: Process,
+        children: RendererChildren,
+        output: CompletableFuture<ByteArray>,
+        startedAt: TimeSource.Monotonic.ValueTimeMark
+    ): Result<ByteArray> {
+        val result = withTimeoutOrNull(properties.timeout.toMillis()) {
+            while (process.isAlive || !output.isDone) {
+                children.refresh()
+                if (output.isCompletedExceptionally) {
+                    output.await()
+                }
+                delay(PROCESS_POLL_MILLIS)
+            }
+            val exitCode = process.exitValue()
+            if (exitCode == 0) {
+                Result.success(output.await())
+            } else {
+                failed("exit", startedAt, exitCode)
+            }
+        }
+        if (result != null) {
+            return result
+        }
+        timeouts.increment()
+        return failed("timeout", startedAt)
+    }
+
+    private suspend fun cleanUp(workspace: PdfRenderWorkspace, root: ProcessHandle, children: RendererChildren) {
+        val exited = try {
+            stop(root, children)
+        } catch (_: RuntimeException) {
+            false
+        }
+        if (!exited) {
+            workspace.retain()
+            cleanupFailures.increment()
+            logger.error { "PDF renderer exit unconfirmed; render slot quarantined" }
+        }
+    }
 
     private fun readOutput(input: InputStream): CompletableFuture<ByteArray> {
         val output = CompletableFuture<ByteArray>()
