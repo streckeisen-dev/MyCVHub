@@ -223,7 +223,7 @@ frontend:
       resend:
         description: "Didn't receive a verification email?"
         action: "Re-send verification email"
-        success: "Successfully re-sent verification email"
+        success: "Verification email requested"
         error: "Failed to re-send verification email"
       success: "Successfully verified your email"
       error: "Failed to verify your email"
@@ -696,7 +696,9 @@ backend:
     notFound: "Account not found"
     verification:
       noToken: "Account has no verification token"
-      tokenGenerationBlocked: "Verification token generation is only allowed every {0} minutes"
+      tokenGenerationBlocked: "You can request a new verification link in {0} minute(s)."
+      tokenStale: "This verification link is no longer valid. Sign in and request a new link."
+      noEmail: "Add an email address before requesting a verification link."
       tokenExpired: "Verification token has expired"
       tokenInvalid: "Verification token is invalid"
       alreadyVerified: "Account is already verified"

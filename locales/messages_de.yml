@@ -222,7 +222,7 @@ frontend:
       resend:
         description: "Du hast keine Verifizierungs-E-Mail erhalten?"
         action: "Verifizierungs-E-Mail erneut senden"
-        success: "Verifizierungs-E-Mail erfolgreich verschickt"
+        success: "Bestätigungs-E-Mail angefordert"
         error: "Die Verifizierungs-E-Mail konnte nicht verschickt werden"
       success: "Deine E-Mail Addresse wurde erfolgreich verifiziert"
       error: "Deine E-Mail Addresse konnte nicht verifiziert werden"
@@ -696,7 +696,9 @@ backend:
     notFound: "Account nicht gefunden"
     verification:
       noToken: "Account hat kein Verifizierungs-Token"
-      tokenGenerationBlocked: "Die Generierung von Verifizierungs-Token ist nur alle {0} Minuten erlaubt"
+      tokenGenerationBlocked: "In {0} Minute(n) kannst du einen neuen Bestätigungslink anfordern."
+      tokenStale: "Dieser Bestätigungslink ist nicht mehr gültig. Melde dich an und fordere einen neuen Link an."
+      noEmail: "Füge eine E-Mail-Adresse hinzu, bevor du einen Bestätigungslink anforderst."
       tokenExpired: "Das Verifizierungs-Token ist abgelaufen"
       tokenInvalid: "Verifizierungs-Token ist ungültig"
       alreadyVerified: "Account ist bereits verifiziert"

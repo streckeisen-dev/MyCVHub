@@ -109,21 +109,19 @@ class ApplicantAccountService(
 
     @Transactional
     fun update(accountId: Long, accountUpdate: AccountUpdateDto): Result<AccountDto> {
-        val existingAccount = applicantAccountRepository.findById(accountId)
+        val existingAccount = applicantAccountRepository.findByIdForUpdate(accountId)
             .getOrElse { return Result.failure(LocalizedException("${MYCV_KEY_PREFIX}.account.notFound")) }
 
         applicantAccountValidationService.validateAccountUpdate(accountId, accountUpdate)
             .onFailure { return Result.failure(it) }
 
-        val isVerified = if (existingAccount.accountDetails?.email == accountUpdate.email) {
-            existingAccount.isVerified
-        } else false
+        val emailChanged = existingAccount.accountDetails?.email != accountUpdate.email
 
         val account = ApplicantAccountEntity(
             accountUpdate.username!!,
             existingAccount.password,
             existingAccount.isOAuthUser,
-            isVerified,
+            isVerified = !emailChanged && existingAccount.isVerified,
             accountDetails = AccountDetailsEntity(
                 accountUpdate.firstName!!,
                 accountUpdate.lastName!!,
@@ -142,12 +140,14 @@ class ApplicantAccountService(
             oauthIntegrations = existingAccount.oauthIntegrations,
             accountVerification = existingAccount.accountVerification,
             applications = existingAccount.applications,
-            applicationTemplates = existingAccount.applicationTemplates
+            applicationTemplates = existingAccount.applicationTemplates,
+            emailVersion = if (emailChanged) existingAccount.emailVersion + 1 else existingAccount.emailVersion,
+            lastVerificationIssuedAt = existingAccount.lastVerificationIssuedAt
         )
         val result = applicantAccountRepository.save(account)
         if (!account.isVerified) {
             accountVerificationService.generateVerificationToken(accountId)
-                .onFailure { logger.error(it) { "[Account ${accountId}] Failed to generate new verification token for new email address" } }
+                .onFailure { logger.debug { "[Account $accountId] New verification token was not issued" } }
         }
         return Result.success(result.toAccountDto())
     }

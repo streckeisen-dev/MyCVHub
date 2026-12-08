@@ -1,5 +1,7 @@
 package ch.streckeisen.mycv.backend.account
 
+import jakarta.persistence.LockModeType
+import org.springframework.data.jpa.repository.Lock
 import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.Query
 import org.springframework.data.repository.CrudRepository
@@ -21,9 +23,9 @@ interface ApplicantAccountRepository : CrudRepository<ApplicantAccountEntity, Lo
     @Query("SELECT a FROM ApplicantAccountEntity a WHERE a.accountDetails.email = :email")
     fun findByEmail(email: String): Optional<ApplicantAccountEntity>
 
-    @Modifying
-    @Query("UPDATE ApplicantAccountEntity a SET a.isVerified = true WHERE a.id = :accountId")
-    fun setAccountVerified(accountId: Long)
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT a FROM ApplicantAccountEntity a WHERE a.id = :accountId")
+    fun findByIdForUpdate(accountId: Long): Optional<ApplicantAccountEntity>
 
     @Query("SELECT a.isVerified FROM ApplicantAccountEntity a WHERE a.id = :accountId")
     fun isAccountVerified(accountId: Long): Optional<Boolean>
