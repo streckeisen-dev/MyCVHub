@@ -1,6 +1,5 @@
 package ch.streckeisen.mycv.backend.email
 
-import ch.streckeisen.mycv.backend.account.ApplicantAccountEntity
 import groovy.text.markup.MarkupTemplateEngine
 import groovy.text.markup.TemplateConfiguration
 import org.springframework.beans.factory.annotation.Value
@@ -23,10 +22,10 @@ class EmailTemplateService(
         markupTemplateEngine = MarkupTemplateEngine(templateConfiguration)
     }
 
-    fun renderAccountVerification(recipient: ApplicantAccountEntity, verificationToken: String): Result<String> {
+    internal fun renderAccountVerification(email: AccountVerificationEmail): Result<String> {
         val params = mapOf(
-            "username" to recipient.username,
-            "verificationUrl" to "${baseUrl}/account/verification?id=${recipient.id}&token=${verificationToken}"
+            "username" to email.username,
+            "verificationUrl" to "${baseUrl}/account/verification?id=${email.accountId}&token=${email.token}"
         )
 
         try {
