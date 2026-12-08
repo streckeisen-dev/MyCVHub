@@ -1,10 +1,14 @@
 package ch.streckeisen.mycv.backend.coverletter
 
+import ch.streckeisen.mycv.backend.cv.generator.PdfRenderAccountBudget
+import ch.streckeisen.mycv.backend.cv.generator.PdfRenderAdmission
+import ch.streckeisen.mycv.backend.cv.generator.PdfRenderProperties
 import ch.streckeisen.mycv.backend.account.ApplicantAccountService
 import ch.streckeisen.mycv.backend.cv.generator.typst.TypstService
 import ch.streckeisen.mycv.backend.cv.profile.picture.ProfilePicture
 import ch.streckeisen.mycv.backend.cv.profile.picture.ProfilePictureService
 import io.mockk.Runs
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -17,7 +21,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertNotNull
 import tools.jackson.databind.ObjectMapper
-import java.io.File
+import java.io.OutputStream
 
 private val invalidRequest = CoverLetterGenerationRequestDto(
     language = null,
@@ -116,7 +120,10 @@ class CoverLetterGenerationServiceTest {
             applicantAccountService,
             profilePictureService,
             objectMapper,
-            typstService
+            typstService,
+            PdfRenderAdmission(PdfRenderProperties(), mockk<PdfRenderAccountBudget> {
+                every { reserve(any()) } returns null
+            }, SimpleMeterRegistry())
         )
     }
 
@@ -125,7 +132,7 @@ class CoverLetterGenerationServiceTest {
         val result = coverLetterGenerationService.generateCoverLetter(1, invalidRequest)
 
         assertTrue { result.isFailure }
-        coVerify(exactly = 0) { typstService.compile(any(), any(), any()) }
+        coVerify(exactly = 0) { typstService.compile(any(), any()) }
     }
 
     @Test
@@ -133,7 +140,7 @@ class CoverLetterGenerationServiceTest {
         val result = coverLetterGenerationService.generateCoverLetter(5, validRequest)
 
         assertTrue { result.isFailure }
-        coVerify(exactly = 0) { typstService.compile(any(), any(), any()) }
+        coVerify(exactly = 0) { typstService.compile(any(), any()) }
     }
 
     @Test
@@ -141,7 +148,7 @@ class CoverLetterGenerationServiceTest {
         val result = coverLetterGenerationService.generateCoverLetter(4, validRequest)
 
         assertTrue { result.isFailure }
-        coVerify(exactly = 0) { typstService.compile(any(), any(), any()) }
+        coVerify(exactly = 0) { typstService.compile(any(), any()) }
     }
 
     @Test
@@ -151,13 +158,13 @@ class CoverLetterGenerationServiceTest {
         val result = coverLetterGenerationService.generateCoverLetter(1, validRequest)
 
         assertTrue { result.isFailure }
-        coVerify(exactly = 0) { typstService.compile(any(), any(), any()) }
+        coVerify(exactly = 0) { typstService.compile(any(), any()) }
     }
 
     @Test
     suspend fun testGenerateCoverLetterConfigJsonOutput() {
         val slot = slot<Any>()
-        every { objectMapper.writeValue(any<File>(), capture(slot)) } throws IllegalArgumentException()
+        every { objectMapper.writeValue(any<OutputStream>(), capture(slot)) } throws IllegalArgumentException()
         every { profilePictureService.getCVPicture(eq(1), eq(1), any()) } returns Result.success(
             ProfilePicture(
                 PROFILE_PICTURE_NAME,
@@ -167,7 +174,7 @@ class CoverLetterGenerationServiceTest {
 
         val result = coverLetterGenerationService.generateCoverLetter(1, validRequest)
         assertTrue { result.isFailure }
-        coVerify(exactly = 0) { typstService.compile(any(), any(), any()) }
+        coVerify(exactly = 0) { typstService.compile(any(), any()) }
 
         assertNotNull(slot.captured)
         assertTrue { slot.captured is CoverLetterData }
@@ -208,13 +215,13 @@ class CoverLetterGenerationServiceTest {
                 profilePictureUri
             )
         )
-        every { objectMapper.writeValue(any<File>(), any()) } just Runs
-        coEvery { typstService.compile(any(), any(), any()) } returns Result.failure(IllegalArgumentException())
+        every { objectMapper.writeValue(any<OutputStream>(), any()) } just Runs
+        coEvery { typstService.compile(any(), any()) } returns Result.failure(IllegalArgumentException())
 
         val result = coverLetterGenerationService.generateCoverLetter(1, validRequest)
 
         assertTrue { result.isFailure }
-        coVerify(exactly = 1) { typstService.compile(any(), any(), any()) }
+        coVerify(exactly = 1) { typstService.compile(any(), any()) }
     }
 
     @Test
@@ -225,11 +232,11 @@ class CoverLetterGenerationServiceTest {
                 profilePictureUri
             )
         )
-        every { objectMapper.writeValue(any<File>(), any()) } just Runs
-        coEvery { typstService.compile(any(), any(), any()) } returns Result.success(ByteArray(10))
+        every { objectMapper.writeValue(any<OutputStream>(), any()) } just Runs
+        coEvery { typstService.compile(any(), any()) } returns Result.success(ByteArray(10))
 
         val result = coverLetterGenerationService.generateCoverLetter(1, validRequest)
         assertTrue { result.isSuccess }
-        coVerify(exactly = 1) { typstService.compile(any(), any(), any()) }
+        coVerify(exactly = 1) { typstService.compile(any(), any()) }
     }
 }
