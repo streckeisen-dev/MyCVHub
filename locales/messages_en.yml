@@ -801,6 +801,9 @@ backend:
     archiveOpenNotAllowed: "You can't archive an open application"
 
   exceptions:
+    renderInput: "Unable to prepare the PDF inputs."
+    renderRateLimit: "You have reached the PDF generation limit. Please try again shortly."
+    renderBusy: "PDF generation is busy. Please try again shortly."
     db: "A database error occurred. Please contact the administrator"
     expiredJwt: "Expired JWT token"
     badCredentials: "Username and/or password are incorrect"

@@ -800,6 +800,9 @@ backend:
     archiveOpenNotAllowed: "Du kannst eine offene Bewerbung nicht archivieren"
 
   exceptions:
+    renderInput: "Die Eingaben für das PDF konnten nicht vorbereitet werden."
+    renderRateLimit: "Du hast das Limit für die PDF-Erstellung erreicht. Bitte versuche es in Kürze erneut."
+    renderBusy: "Die PDF-Erstellung ist ausgelastet. Bitte versuche es in Kürze erneut."
     db: "Ein Datenbank-Fehler ist aufgetreten. Bitte kontaktiere den Administrator"
     expiredJwt: "Abgelaufenes JWT-Token"
     badCredentials: "Benutzername und/oder Passwort sind falsch"
