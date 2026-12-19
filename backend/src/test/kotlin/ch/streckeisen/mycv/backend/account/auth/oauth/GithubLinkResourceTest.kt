@@ -1,0 +1,179 @@
+package ch.streckeisen.mycv.backend.account.auth.oauth
+
+import ch.streckeisen.mycv.backend.account.AccountDetailsEntity
+import ch.streckeisen.mycv.backend.account.ApplicantAccountEntity
+import ch.streckeisen.mycv.backend.account.ApplicantAccountRepository
+import ch.streckeisen.mycv.backend.account.auth.ACCESS_TOKEN_NAME
+import ch.streckeisen.mycv.backend.account.auth.AuthTokenService
+import ch.streckeisen.mycv.backend.github.GithubService
+import com.github.kagkarlsson.scheduler.Scheduler
+import io.mockk.every
+import io.mockk.mockk
+import jakarta.servlet.Filter
+import jakarta.servlet.http.Cookie
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.beans.factory.annotation.Qualifier
+import org.springframework.boot.jdbc.EmbeddedDatabaseConnection
+import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase
+import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.boot.test.context.TestConfiguration
+import org.springframework.context.annotation.Bean
+import org.springframework.context.annotation.Primary
+import org.springframework.http.HttpHeaders
+import org.springframework.mock.web.MockHttpServletRequest
+import org.springframework.mock.web.MockHttpServletResponse
+import org.springframework.security.core.authority.SimpleGrantedAuthority
+import org.springframework.security.oauth2.client.OAuth2AuthorizedClient
+import org.springframework.security.oauth2.client.OAuth2AuthorizedClientService
+import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken
+import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository
+import org.springframework.security.oauth2.core.OAuth2AccessToken
+import org.springframework.security.oauth2.core.user.DefaultOAuth2User
+import org.springframework.test.context.ActiveProfiles
+import org.springframework.test.web.servlet.MockMvc
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+import org.springframework.test.web.servlet.setup.DefaultMockMvcBuilder
+import org.springframework.test.web.servlet.setup.MockMvcBuilders
+import org.springframework.transaction.annotation.Transactional
+import org.springframework.web.context.WebApplicationContext
+import org.springframework.web.util.UriComponentsBuilder
+import org.springframework.web.util.UriUtils
+import tools.jackson.databind.ObjectMapper
+import java.time.Instant
+import java.time.LocalDate
+
+private const val LINK_PATH = "/api/oauth/github/link"
+private const val REQUEST_HEADER = "X-Requested-With"
+private const val REQUEST_VALUE = "XMLHttpRequest"
+private const val OWNER_EMAIL = "link-owner@example.test"
+private const val GITHUB_ID = "12345"
+
+@SpringBootTest(properties = ["db-scheduler.enabled=false"])
+@ActiveProfiles("test")
+@AutoConfigureTestDatabase(connection = EmbeddedDatabaseConnection.H2)
+@Transactional
+class GithubLinkResourceTest {
+    @Autowired private lateinit var webContext: WebApplicationContext
+    @Autowired @Qualifier("springSecurityFilterChain") private lateinit var securityFilter: Filter
+    @Autowired private lateinit var accounts: ApplicantAccountRepository
+    @Autowired private lateinit var integrations: OauthIntegrationRepository
+    @Autowired private lateinit var links: GithubLinkService
+    @Autowired private lateinit var authTokens: AuthTokenService
+    @Autowired private lateinit var registrations: ClientRegistrationRepository
+    @Autowired private lateinit var authorizedClients: OAuth2AuthorizedClientService
+    @Autowired private lateinit var authorizationRequests: OAuth2AuthorizationRequestCookieRepository
+    @Autowired private lateinit var successHandler: OAuth2SuccessHandler
+    @Autowired private lateinit var json: ObjectMapper
+
+    private lateinit var mvc: MockMvc
+    private lateinit var owner: ApplicantAccountEntity
+    private lateinit var other: ApplicantAccountEntity
+
+    @BeforeEach
+    fun setup() {
+        mvc = MockMvcBuilders.webAppContextSetup(webContext)
+            .addFilters<DefaultMockMvcBuilder>(securityFilter)
+            .build()
+        owner = createApplicant(OWNER_EMAIL)
+        other = createApplicant("link-other@example.test")
+    }
+
+    @Test
+    fun linkingRequiresSignedInInitiationAndConfirmationByTheSameApplicant() {
+        mvc.perform(post(LINK_PATH).header(REQUEST_HEADER, REQUEST_VALUE))
+            .andExpect(status().isUnauthorized)
+        mvc.perform(post(LINK_PATH).cookie(cookie(owner)))
+            .andExpect(status().is4xxClientError)
+
+        val started = mvc.perform(post(LINK_PATH).cookie(cookie(owner)).header(REQUEST_HEADER, REQUEST_VALUE))
+            .andExpect(status().isOk)
+            .andReturn().response
+        val url = json.readTree(started.contentAsString).path("authorizationUrl").asString()
+        val query = UriComponentsBuilder.fromUriString(url).build().queryParams
+        val scope = UriUtils.decode(checkNotNull(query.getFirst("scope")), Charsets.UTF_8)
+        assertEquals(setOf("read:user", "user:email"), scope.split(" ").toSet())
+        val state = UriUtils.decode(checkNotNull(query.getFirst("state")), Charsets.UTF_8)
+        val savedCookie = checkNotNull(started.getHeader(HttpHeaders.SET_COOKIE)).substringBefore(';').split('=', limit = 2)
+        val callback = MockHttpServletRequest().apply {
+            setCookies(Cookie(savedCookie[0], savedCookie[1]))
+            setParameter("state", state)
+        }
+        assertEquals(owner.id, authorizationRequests.githubLinkAccount(callback))
+        val response = MockHttpServletResponse()
+        successHandler.onAuthenticationSuccess(callback, response, githubAuthentication())
+        val confirmationId = checkNotNull(response.redirectedUrl).substringAfter("?githubLink=")
+        assertFalse(response.containsHeader(HttpHeaders.SET_COOKIE))
+        assertFalse(integrations.existsById(OAuthEntityId(GITHUB_ID, OAuthType.GITHUB)))
+
+        mvc.perform(get("$LINK_PATH/{id}", confirmationId).cookie(cookie(other)))
+            .andExpect(status().isBadRequest)
+        mvc.perform(post("$LINK_PATH/{id}", confirmationId).cookie(cookie(other)).header(REQUEST_HEADER, REQUEST_VALUE))
+            .andExpect(status().isBadRequest)
+        mvc.perform(get("$LINK_PATH/{id}", confirmationId).cookie(cookie(owner)))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.githubLogin").value("github-owner"))
+        mvc.perform(post("$LINK_PATH/{id}", confirmationId).cookie(cookie(owner)).header(REQUEST_HEADER, REQUEST_VALUE))
+            .andExpect(status().isNoContent)
+        assertEquals(owner.id, integrations.findById(OAuthEntityId(GITHUB_ID, OAuthType.GITHUB)).orElseThrow().account.id)
+        mvc.perform(post("$LINK_PATH/{id}", confirmationId).cookie(cookie(owner)).header(REQUEST_HEADER, REQUEST_VALUE))
+            .andExpect(status().isBadRequest)
+    }
+
+    @Test
+    fun changingEmailVersionInvalidatesPendingConfirmation() {
+        val id = links.prepare(owner.id!!, GITHUB_ID, "github-owner", OWNER_EMAIL)
+        owner.emailVersion++
+        mvc.perform(post("$LINK_PATH/{id}", id).cookie(cookie(owner)).header(REQUEST_HEADER, REQUEST_VALUE))
+            .andExpect(status().isBadRequest)
+        assertFalse(integrations.existsById(OAuthEntityId(GITHUB_ID, OAuthType.GITHUB)))
+    }
+
+    private fun githubAuthentication(): OAuth2AuthenticationToken {
+        val user = DefaultOAuth2User(
+            listOf(SimpleGrantedAuthority("OAUTH2_USER")),
+            mapOf("id" to GITHUB_ID, "login" to "github-owner"),
+            "id"
+        )
+        val authentication = OAuth2AuthenticationToken(user, user.authorities, "github")
+        val now = Instant.now()
+        val token = OAuth2AccessToken(OAuth2AccessToken.TokenType.BEARER, "test-token", now, now.plusSeconds(300))
+        authorizedClients.saveAuthorizedClient(
+            OAuth2AuthorizedClient(checkNotNull(registrations.findByRegistrationId("github")), authentication.name, token),
+            authentication
+        )
+        return authentication
+    }
+
+    private fun createApplicant(email: String) = accounts.save(
+        ApplicantAccountEntity(
+            username = email, password = "fixture-password", isOAuthUser = false, isVerified = true,
+            accountDetails = AccountDetailsEntity(
+                firstName = "Test", lastName = "Applicant", email = email, phone = "+41790000000",
+                birthday = LocalDate.of(1990, 1, 1), street = "Main Street", houseNumber = "1",
+                postcode = "8000", city = "Zurich", country = "CH", language = "en"
+            )
+        )
+    )
+
+    private fun cookie(account: ApplicantAccountEntity) =
+        Cookie(ACCESS_TOKEN_NAME, authTokens.generateAuthData(account.username).getOrThrow().accessToken)
+
+    @TestConfiguration
+    class Fixtures {
+        @Bean
+        fun scheduler(): Scheduler = mockk(relaxed = true)
+
+        @Bean
+        @Primary
+        fun fixtureGithubService(): GithubService = mockk {
+            every { getUserEmail(GITHUB_ID, "test-token") } returns Result.success(OWNER_EMAIL)
+        }
+    }
+}

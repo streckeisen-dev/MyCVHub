@@ -226,6 +226,14 @@ frontend:
         error: "Die Verifizierungs-E-Mail konnte nicht verschickt werden"
       success: "Deine E-Mail Addresse wurde erfolgreich verifiziert"
       error: "Deine E-Mail Addresse konnte nicht verifiziert werden"
+    githubLink:
+      start: "GitHub verknüpfen"
+      confirm: "Verknüpfung bestätigen"
+      cancel: "Abbrechen"
+      loading: "GitHub-Konto wird geladen…"
+      review: "GitHub-Konto @{username} mit deinem MyCVHub-Konto verknüpfen?"
+      unavailable: "GitHub konnte nicht verknüpft werden. Verwende das GitHub-Konto mit derselben bestätigten E-Mail-Adresse und versuche es erneut."
+      required: "Melde dich mit deiner bisherigen Anmeldemethode bei MyCVHub an und verknüpfe GitHub auf deiner Kontoseite."
     security:
       title: "Sicherheit"
       authType: "Anmeldemethode"
@@ -693,6 +701,8 @@ backend:
       nameTaken: "Der Name dieser Bewerbungsvorlage ist bereits vergeben"
       coverLetterConfigurationMissing: "Bewerbungsschreiben-Konfiguration fehlt"
   account:
+    githubLink:
+      unavailable: "Die GitHub-Verknüpfung ist nicht verfügbar. Starte sie erneut auf deiner Kontoseite."
     notFound: "Account nicht gefunden"
     verification:
       noToken: "Account hat kein Verifizierungs-Token"

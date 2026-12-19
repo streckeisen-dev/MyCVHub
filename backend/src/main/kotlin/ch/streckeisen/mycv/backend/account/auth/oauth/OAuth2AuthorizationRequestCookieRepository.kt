@@ -28,6 +28,11 @@ class OAuth2AuthorizationRequestCookieRepository(
             ?.value
             ?.let { deserialize(it) }
 
+    fun githubLinkAccount(request: HttpServletRequest): Long? =
+        loadAuthorizationRequest(request)
+            ?.takeIf { it.state == request.getParameter("state") }
+            ?.getAttribute<Long>(LINK_ACCOUNT_ATTRIBUTE)
+
     override fun saveAuthorizationRequest(
         authorizationRequest: OAuth2AuthorizationRequest,
         request: HttpServletRequest,

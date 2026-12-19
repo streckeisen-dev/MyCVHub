@@ -1,5 +1,6 @@
 package ch.streckeisen.mycv.backend.account.auth.oauth
 
+import ch.streckeisen.mycv.backend.account.ApplicantAccountEntity
 import ch.streckeisen.mycv.backend.account.auth.AuthTokenService
 import ch.streckeisen.mycv.backend.admin.activity.ActivityEventType
 import ch.streckeisen.mycv.backend.admin.activity.UserActivityEventPublisher
@@ -9,6 +10,7 @@ import jakarta.servlet.http.HttpServletResponse
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.http.HttpHeaders
 import org.springframework.security.authentication.InternalAuthenticationServiceException
+import org.springframework.security.core.AuthenticationException
 import org.springframework.security.core.Authentication
 import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken
 import org.springframework.security.web.authentication.AuthenticationSuccessHandler
@@ -24,6 +26,9 @@ private const val OAUTH_SUCCESS_REDIRECT = "login/oauth-success"
 class OAuth2SuccessHandler(
     private val authTokenService: AuthTokenService,
     private val oAuthIntegrationService: OAuthIntegrationService,
+    private val authorizationRequests: OAuth2AuthorizationRequestCookieRepository,
+    private val githubLinks: GithubLinkService,
+    private val failureHandler: OAuth2FailureHandler,
     private val userActivityEventPublisher: UserActivityEventPublisher,
     @param:Value(value = $$"${my-cv.frontend.base-url}")
     private val frontendBaseUrl: String,
@@ -34,30 +39,40 @@ class OAuth2SuccessHandler(
         authentication: Authentication
     ) {
         val oauthAuthentication = authentication as OAuth2AuthenticationToken
-        val oauthUser = oauthAuthentication.principal
-        val registrationId = oauthAuthentication.authorizedClientRegistrationId
-
-        if (oauthUser == null) {
-            logger.error { "OAuth2 authentication unsuccessful" }
-            throw InternalAuthenticationServiceException("Failed to authenticate")
+        val linkAccount = authorizationRequests.githubLinkAccount(request)
+        try {
+            val oauthId = oauthAuthentication.principal.attributes["id"]?.toString()
+                ?: throw InternalAuthenticationServiceException("GitHub identity unavailable")
+            if (oauthAuthentication.authorizedClientRegistrationId != "github") {
+                throw InternalAuthenticationServiceException("Unsupported OAuth integration")
+            }
+            if (linkAccount != null) {
+                val githubLogin = oauthAuthentication.principal.attributes["login"] as? String
+                    ?: throw InternalAuthenticationServiceException("GitHub username unavailable")
+                val email = oAuthIntegrationService.verifiedGithubEmail(oauthAuthentication, oauthId).getOrThrow()
+                val confirmation = githubLinks.prepare(linkAccount, oauthId, githubLogin, email)
+                response.sendRedirect("${frontendBaseUrl}/account?githubLink=$confirmation")
+                return
+            }
+            val account = oAuthIntegrationService.getOrCreateOAuthAccount(
+                oauthAuthentication, oauthId, OAuthType.GITHUB
+            ).getOrThrow()
+            signIn(request, response, account)
+        } catch (ex: AuthenticationException) {
+            failureHandler.onAuthenticationFailure(request, response, ex)
+        } catch (ex: Exception) {
+            logger.warn { "Unable to complete GitHub authorization: ${ex.javaClass.simpleName}" }
+            failureHandler.onAuthenticationFailure(
+                request, response, InternalAuthenticationServiceException("Unable to complete GitHub authorization")
+            )
         }
+    }
 
-        val account = when (registrationId) {
-            "github" -> {
-                val oauthId = oauthUser.attributes["id"].toString()
-                oAuthIntegrationService.getOrCreateOAuthAccount(
-                    oauthAuthentication,
-                    oauthId,
-                    OAuthType.GITHUB
-                )
-            }
-
-            else -> throw InternalAuthenticationServiceException("Unsupported oauth integration")
-            }.getOrElse {
-                logger.error(it) { "OAuth2 authentication unsuccessful" }
-                throw InternalAuthenticationServiceException("Failed to authenticate", it)
-            }
-
+    private fun signIn(
+        request: HttpServletRequest,
+        response: HttpServletResponse,
+        account: ApplicantAccountEntity
+    ) {
         authTokenService.generateAuthData(account.username)
             .onSuccess { authTokens ->
                 userActivityEventPublisher.publish(account.id!!, ActivityEventType.LOGIN)

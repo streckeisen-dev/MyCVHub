@@ -227,6 +227,14 @@ frontend:
         error: "Failed to re-send verification email"
       success: "Successfully verified your email"
       error: "Failed to verify your email"
+    githubLink:
+      start: "Link GitHub"
+      confirm: "Confirm link"
+      cancel: "Cancel"
+      loading: "Loading GitHub account…"
+      review: "Link GitHub account @{username} to your MyCVHub account?"
+      unavailable: "Could not link GitHub. Use the GitHub account with the same verified email address, then try again."
+      required: "Sign in to MyCVHub with your existing sign-in method, then link GitHub from your Account page."
     security:
       title: "Security"
       authType: "Authentication Method"
@@ -693,6 +701,8 @@ backend:
       nameTaken: "Application template name is already taken"
       coverLetterConfigurationMissing: "Cover letter configuration is missing"
   account:
+    githubLink:
+      unavailable: "GitHub linking is unavailable. Start again from your Account page."
     notFound: "Account not found"
     verification:
       noToken: "Account has no verification token"
