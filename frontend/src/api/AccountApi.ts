@@ -93,6 +93,24 @@ async function verifyAccount(request: AccountVerificationRequestDto, locale: str
   await extractErrorIfResponseIsNotOk(response)
 }
 
+async function startGithubLink(locale: string): Promise<{ authorizationUrl: string }> {
+  return getJSONIfResponseIsOk(await fetchFromApi('/oauth/github/link', locale, { method: 'POST' }))
+}
+
+async function previewGithubLink(id: string, locale: string): Promise<{ githubLogin: string }> {
+  return getJSONIfResponseIsOk(await fetchFromApi(githubLinkPath(id), locale))
+}
+
+async function confirmGithubLink(id: string, locale: string): Promise<void> {
+  await extractErrorIfResponseIsNotOk(
+    await fetchFromApi(githubLinkPath(id), locale, { method: 'POST' })
+  )
+}
+
+function githubLinkPath(id: string): string {
+  return `/oauth/github/link/${encodeURIComponent(id)}`
+}
+
 export default {
   login,
   signUp,
@@ -104,5 +122,8 @@ export default {
   logout,
   deleteAccount,
   generateVerificationCode,
-  verifyAccount
+  verifyAccount,
+  startGithubLink,
+  previewGithubLink,
+  confirmGithubLink
 }
