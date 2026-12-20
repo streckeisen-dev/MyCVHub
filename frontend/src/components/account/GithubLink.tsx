@@ -5,7 +5,7 @@ import AccountApi from '@/api/AccountApi.ts'
 import { Button } from '@/components/ui/Button.tsx'
 import { addErrorToast } from '@/helpers/ToastHelper.ts'
 
-export function GithubLink({ linked }: { linked: boolean }) {
+export function GithubLink({ linked }: { readonly linked: boolean }) {
   const { t, i18n } = useTranslation()
   const [params, setParams] = useSearchParams()
   const confirmation = params.get('githubLink')
@@ -68,7 +68,7 @@ export function GithubLink({ linked }: { linked: boolean }) {
 
   const failed = confirmation === 'failed' || (!!confirmation && previewFailed === confirmation)
   if (confirmation && !failed) {
-    return <p role="status">{t('account.githubLink.loading')}</p>
+    return <output>{t('account.githubLink.loading')}</output>
   }
 
   return (
