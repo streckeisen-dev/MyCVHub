@@ -81,7 +81,7 @@ class GithubLinkResourceTest {
         mvc = MockMvcBuilders.webAppContextSetup(webContext)
             .addFilters<DefaultMockMvcBuilder>(securityFilter)
             .build()
-        owner = createApplicant(OWNER_EMAIL)
+        owner = createApplicant("Link-Owner@example.test")
         other = createApplicant("link-other@example.test")
     }
 
@@ -124,6 +124,19 @@ class GithubLinkResourceTest {
         assertEquals(owner.id, integrations.findById(OAuthEntityId(GITHUB_ID, OAuthType.GITHUB)).orElseThrow().account.id)
         mvc.perform(post("$LINK_PATH/{id}", confirmationId).cookie(cookie(owner)).header(REQUEST_HEADER, REQUEST_VALUE))
             .andExpect(status().isBadRequest)
+    }
+
+    @Test
+    fun githubSignInWithDifferentlyCapitalizedEmailRequiresExplicitLinking() {
+        val accountCount = accounts.count()
+        val response = MockHttpServletResponse()
+
+        successHandler.onAuthenticationSuccess(MockHttpServletRequest(), response, githubAuthentication())
+
+        assertEquals("http://localhost:3000/ui/login/oauth-failure?linkRequired=true", response.redirectedUrl)
+        assertEquals(accountCount, accounts.count())
+        assertFalse(response.containsHeader(HttpHeaders.SET_COOKIE))
+        assertFalse(integrations.existsById(OAuthEntityId(GITHUB_ID, OAuthType.GITHUB)))
     }
 
     @Test

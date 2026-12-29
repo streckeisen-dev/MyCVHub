@@ -94,7 +94,7 @@ class OAuthIntegrationService(
     ): Result<ApplicantAccountEntity> {
         val userEmail = verifiedGithubEmail(authentication, oauthId)
             .getOrElse { return Result.failure(it) }
-        if (applicantAccountRepository.findByEmail(userEmail).isPresent) {
+        if (applicantAccountRepository.existsByAccountDetails_EmailIgnoreCase(userEmail)) {
             return Result.failure(GithubLinkRequiredException())
         }
         return createIncompleteOAuthAccount(userEmail, oAuthType, oauthId)

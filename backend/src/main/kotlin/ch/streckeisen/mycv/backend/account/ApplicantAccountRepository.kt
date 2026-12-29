@@ -23,6 +23,8 @@ interface ApplicantAccountRepository : CrudRepository<ApplicantAccountEntity, Lo
     @Query("SELECT a FROM ApplicantAccountEntity a WHERE a.accountDetails.email = :email")
     fun findByEmail(email: String): Optional<ApplicantAccountEntity>
 
+    fun existsByAccountDetails_EmailIgnoreCase(email: String): Boolean
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT a FROM ApplicantAccountEntity a WHERE a.id = :accountId")
     fun findByIdForUpdate(accountId: Long): Optional<ApplicantAccountEntity>

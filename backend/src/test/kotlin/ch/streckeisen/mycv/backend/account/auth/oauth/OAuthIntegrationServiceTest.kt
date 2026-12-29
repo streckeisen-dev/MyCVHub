@@ -98,7 +98,7 @@ class OAuthIntegrationServiceTest {
             every { accessToken.tokenValue } returns "accessToken"
         }
         every { githubService.getUserEmail(oauthId, "accessToken") } returns Result.success(accountEmail)
-        every { applicantAccountRepository.findByEmail(any()) } returns Optional.empty()
+        every { applicantAccountRepository.existsByAccountDetails_EmailIgnoreCase(any()) } returns false
         every { authenticationValidationService.validateOAuthSignupRequest(eq(accountEmail)) } returns Result.success(
             Unit
         )
@@ -138,7 +138,7 @@ class OAuthIntegrationServiceTest {
             every { accessToken.tokenValue } returns token
         }
         every { githubService.getUserEmail(oauthId, token) } returns Result.success(accountEmail)
-        every { applicantAccountRepository.findByEmail(any()) } returns Optional.empty()
+        every { applicantAccountRepository.existsByAccountDetails_EmailIgnoreCase(any()) } returns false
         every { authenticationValidationService.validateOAuthSignupRequest(eq(accountEmail)) } returns Result.failure(
             IllegalArgumentException("Username already taken")
         )
@@ -168,12 +168,7 @@ class OAuthIntegrationServiceTest {
                 token
             )
         } returns Result.success(accountEmail)
-        val oauthAccount = mockk<ApplicantAccountEntity> {
-            every { id } returns 5
-            every { accountDetails } returns mockk()
-            every { isVerified } returns true
-        }
-        every { applicantAccountRepository.findByEmail(eq(accountEmail)) } returns Optional.of(oauthAccount)
+        every { applicantAccountRepository.existsByAccountDetails_EmailIgnoreCase(accountEmail) } returns true
         val result = oAuthIntegrationService.getOrCreateOAuthAccount(authentication, oauthId, OAuthType.GITHUB)
 
         assertInstanceOf(GithubLinkRequiredException::class.java, result.exceptionOrNull())
@@ -200,11 +195,7 @@ class OAuthIntegrationServiceTest {
                 token
             )
         } returns Result.success(accountEmail)
-        every { applicantAccountRepository.findByEmail(eq(accountEmail)) } returns Optional.of(mockk {
-            every { id } returns 5
-            every { accountDetails } returns null
-            every { isVerified } returns true
-        })
+        every { applicantAccountRepository.existsByAccountDetails_EmailIgnoreCase(accountEmail) } returns true
 
         val result =
             oAuthIntegrationService.getOrCreateOAuthAccount(authentication, oauthId, OAuthType.GITHUB)
