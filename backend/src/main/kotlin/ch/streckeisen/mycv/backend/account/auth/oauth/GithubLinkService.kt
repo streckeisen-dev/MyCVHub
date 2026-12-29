@@ -6,16 +6,19 @@ import ch.streckeisen.mycv.backend.exceptions.LocalizedException
 import ch.streckeisen.mycv.backend.locale.MYCV_KEY_PREFIX
 import jakarta.persistence.Entity
 import jakarta.persistence.Id
+import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.Query
 import org.springframework.data.repository.CrudRepository
 import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import java.sql.SQLException
 import java.time.Duration
 import java.time.Instant
 import java.util.UUID
 
+private const val UNIQUE_VIOLATION_SQL_STATE = "23505"
 private val LINK_LIFETIME = Duration.ofMinutes(5)
 private const val LINK_UNAVAILABLE = "${MYCV_KEY_PREFIX}.account.githubLink.unavailable"
 
@@ -68,7 +71,7 @@ class GithubLinkService(
     fun preview(accountId: Long, confirmationId: UUID): String =
         findPending(accountId, confirmationId).githubLogin
 
-    @Transactional
+    @Transactional(rollbackFor = [LocalizedException::class])
     fun confirm(accountId: Long, confirmationId: UUID) {
         val account = accounts.findByIdForUpdate(accountId).orElseThrow { LocalizedException(LINK_UNAVAILABLE) }
         val pending = findPending(accountId, confirmationId)
@@ -80,7 +83,15 @@ class GithubLinkService(
             throw LocalizedException(LINK_UNAVAILABLE)
         }
         // Insert-only. A concurrent attempt for the same GitHub ID cannot reassign an existing link.
-        integrations.insert(pending.githubId, OAuthType.GITHUB.name, accountId)
+        try {
+            integrations.insert(pending.githubId, OAuthType.GITHUB.name, accountId)
+        } catch (ex: DataIntegrityViolationException) {
+            val duplicateIdentity = generateSequence<Throwable>(ex) { it.cause }
+                .filterIsInstance<SQLException>()
+                .any { it.sqlState == UNIQUE_VIOLATION_SQL_STATE }
+            if (!duplicateIdentity) throw ex
+            throw LocalizedException(LINK_UNAVAILABLE)
+        }
     }
 
     @Transactional

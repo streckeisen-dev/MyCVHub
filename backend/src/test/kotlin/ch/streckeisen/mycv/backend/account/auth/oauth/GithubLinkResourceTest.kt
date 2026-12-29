@@ -15,7 +15,7 @@ import jakarta.servlet.Filter
 import jakarta.servlet.http.Cookie
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
-import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -52,8 +52,11 @@ import org.springframework.web.context.WebApplicationContext
 import org.springframework.web.util.UriComponentsBuilder
 import org.springframework.web.util.UriUtils
 import tools.jackson.databind.ObjectMapper
+import java.sql.SQLException
 import java.time.Instant
 import java.time.LocalDate
+import java.util.Optional
+import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -227,7 +230,10 @@ class GithubLinkResourceTest {
             val results = attempts.map { it.get(10, TimeUnit.SECONDS) }
             val winner = results.single { (_, result) -> result.isSuccess }.first
             val failure = results.single { (_, result) -> result.isFailure }.second.exceptionOrNull()
-            assertTrue(failure is LocalizedException || failure is DataIntegrityViolationException)
+            assertEquals(
+                "ch.streckeisen.mycv.account.githubLink.unavailable",
+                assertInstanceOf(LocalizedException::class.java, failure).messageKey
+            )
             assertEquals(winner, integrations.findById(githubIdentity).orElseThrow().account.id)
         } finally {
             executor.shutdownNow()
@@ -238,6 +244,35 @@ class GithubLinkResourceTest {
                 accounts.deleteById(account.id!!)
             }
         }
+    }
+
+    @Test
+    fun duplicateInsertAfterAvailabilityCheckReturnsLinkUnavailable() {
+        val accountId = owner.id!!
+        val confirmationId = UUID.randomUUID()
+        val pending = PendingGithubLink(
+            accountId, confirmationId, GITHUB_ID, "github-owner", owner.emailVersion, Instant.now().plusSeconds(60)
+        )
+        val accountRepository = mockk<ApplicantAccountRepository> {
+            every { findByIdForUpdate(accountId) } returns Optional.of(owner)
+        }
+        val pendingRepository = mockk<PendingGithubLinkRepository> {
+            every { findById(accountId) } returns Optional.of(pending)
+            every { deleteConfirmation(accountId, confirmationId) } returns 1
+        }
+        val integrationRepository = mockk<OauthIntegrationRepository> {
+            every { existsById(OAuthEntityId(GITHUB_ID, OAuthType.GITHUB)) } returns false
+            every { existsByAccountIdAndIdType(accountId, OAuthType.GITHUB) } returns false
+            every { insert(GITHUB_ID, OAuthType.GITHUB.name, accountId) } throws
+                DataIntegrityViolationException("Duplicate identity", SQLException("Unique violation", "23505"))
+        }
+
+        val service = GithubLinkService(accountRepository, integrationRepository, pendingRepository)
+        val failure = runCatching { service.confirm(accountId, confirmationId) }.exceptionOrNull()
+        assertEquals(
+            "ch.streckeisen.mycv.account.githubLink.unavailable",
+            assertInstanceOf(LocalizedException::class.java, failure).messageKey
+        )
     }
 
     private fun githubAuthentication(): OAuth2AuthenticationToken {
