@@ -1,5 +1,6 @@
 package ch.streckeisen.mycv.backend
 
+import ch.streckeisen.mycv.backend.cv.generator.PdfRenderLimitException
 import ch.streckeisen.mycv.backend.cv.profile.picture.ProfilePictureStorageException
 import ch.streckeisen.mycv.backend.exceptions.LocalizedException
 import ch.streckeisen.mycv.backend.exceptions.ValidationException
@@ -9,7 +10,9 @@ import io.jsonwebtoken.ExpiredJwtException
 import io.jsonwebtoken.security.SignatureException
 import org.postgresql.util.PSQLException
 import org.springframework.dao.DataAccessException
+import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
+import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
 import org.springframework.security.access.AccessDeniedException
 import org.springframework.security.authentication.AccountStatusException
@@ -37,6 +40,14 @@ private const val GENERIC_ERROR_KEY = "${EXCEPTION_ERROR_KEY_PREFIX}.generic"
 class ControllerAdvice(
     private val messagesService: MessagesService
 ) : ResponseEntityExceptionHandler() {
+    @ExceptionHandler
+    fun handlePdfRenderLimit(ex: PdfRenderLimitException): ResponseEntity<ErrorDto> {
+        val messageKey = if (ex.status == HttpStatus.TOO_MANY_REQUESTS) "renderRateLimit" else "renderBusy"
+        val response = ResponseEntity.status(ex.status).contentType(MediaType.APPLICATION_JSON)
+        ex.retryAfter?.let { response.header(HttpHeaders.RETRY_AFTER, it.toString()) }
+        return response.body(ErrorDto(messagesService.getMessage("$EXCEPTION_ERROR_KEY_PREFIX.$messageKey")))
+    }
+
     @ExceptionHandler
     fun handleValidationError(ex: ValidationException): ResponseEntity<ErrorDto> {
         return ResponseEntity.badRequest().body(ErrorDto(ex.message!!, ex.errors))

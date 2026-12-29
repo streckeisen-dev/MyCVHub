@@ -223,10 +223,19 @@ frontend:
       resend:
         description: "Didn't receive a verification email?"
         action: "Re-send verification email"
-        success: "Successfully re-sent verification email"
+        success: "Verification email requested"
         error: "Failed to re-send verification email"
       success: "Successfully verified your email"
       error: "Failed to verify your email"
+    githubLink:
+      cancelFailed: "Could not cancel GitHub linking. Try again."
+      start: "Link GitHub"
+      confirm: "Confirm link"
+      cancel: "Cancel"
+      loading: "Loading GitHub account…"
+      review: "Link GitHub account @{username} to your MyCVHub account?"
+      unavailable: "Could not link GitHub. Use the GitHub account with the same verified email address, then try again."
+      required: "Sign in to MyCVHub with your existing sign-in method, then link GitHub from your Account page."
     security:
       title: "Security"
       authType: "Authentication Method"
@@ -269,7 +278,11 @@ frontend:
   workExperience:
     title: "Work Experience"
     noEntries: "No work experiences yet."
+    careerBreak: "Career break"
+    careerBreakTitle: "Career break title"
     editor:
+      addCareerBreak: "Add Career Break"
+      editCareerBreak: "Edit Career Break"
       add: "Add Work Experience"
       edit: "Edit Work Experience"
       addError: "Failed to add work experience"
@@ -689,10 +702,14 @@ backend:
       nameTaken: "Application template name is already taken"
       coverLetterConfigurationMissing: "Cover letter configuration is missing"
   account:
+    githubLink:
+      unavailable: "GitHub linking is unavailable. Start again from your Account page."
     notFound: "Account not found"
     verification:
       noToken: "Account has no verification token"
-      tokenGenerationBlocked: "Verification token generation is only allowed every {0} minutes"
+      tokenGenerationBlocked: "You can request a new verification link in {0} minute(s)."
+      tokenStale: "This verification link is no longer valid. Sign in and request a new link."
+      noEmail: "Add an email address before requesting a verification link."
       tokenExpired: "Verification token has expired"
       tokenInvalid: "Verification token is invalid"
       alreadyVerified: "Account is already verified"
@@ -797,6 +814,9 @@ backend:
     archiveOpenNotAllowed: "You can't archive an open application"
 
   exceptions:
+    renderInput: "Unable to prepare the PDF inputs."
+    renderRateLimit: "You have reached the PDF generation limit. Please try again shortly."
+    renderBusy: "PDF generation is busy. Please try again shortly."
     db: "A database error occurred. Please contact the administrator"
     expiredJwt: "Expired JWT token"
     badCredentials: "Username and/or password are incorrect"

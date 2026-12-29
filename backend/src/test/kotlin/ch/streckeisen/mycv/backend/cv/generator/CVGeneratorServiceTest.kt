@@ -7,6 +7,7 @@ import ch.streckeisen.mycv.backend.cv.generator.typst.TypstService
 import ch.streckeisen.mycv.backend.cv.profile.ProfileService
 import ch.streckeisen.mycv.backend.cv.profile.picture.ProfilePicture
 import ch.streckeisen.mycv.backend.cv.profile.picture.ProfilePictureService
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -145,7 +146,10 @@ class CVGeneratorServiceTest {
             profilePictureService,
             ObjectMapper(),
             typstService,
-            cvDataService
+            cvDataService,
+            PdfRenderAdmission(PdfRenderProperties(), mockk<PdfRenderAccountBudget> {
+                every { reserve(any()) } returns null
+            }, SimpleMeterRegistry())
         )
     }
 
@@ -154,7 +158,7 @@ class CVGeneratorServiceTest {
         val result = cvGeneratorService.generateCV(50, mockk())
 
         assertTrue { result.isFailure }
-        coVerify(exactly = 0) { typstService.compile(any(), any(), any()) }
+        coVerify(exactly = 0) { typstService.compile(any(), any()) }
     }
 
     @Test
@@ -162,7 +166,7 @@ class CVGeneratorServiceTest {
         val result = cvGeneratorService.generateCV(5, mockk())
 
         assertTrue { result.isFailure }
-        coVerify(exactly = 0) { typstService.compile(any(), any(), any()) }
+        coVerify(exactly = 0) { typstService.compile(any(), any()) }
     }
 
     @Test
@@ -175,7 +179,7 @@ class CVGeneratorServiceTest {
         val result = cvGeneratorService.generateCV(1, invalidConfig)
 
         assertTrue { result.isFailure }
-        coVerify(exactly = 0) { typstService.compile(any(), any(), any()) }
+        coVerify(exactly = 0) { typstService.compile(any(), any()) }
     }
 
     @Test
@@ -191,7 +195,7 @@ class CVGeneratorServiceTest {
         val result = cvGeneratorService.generateCV(1, config)
 
         assertTrue { result.isFailure }
-        coVerify(exactly = 0) { typstService.compile(any(), any(), any()) }
+        coVerify(exactly = 0) { typstService.compile(any(), any()) }
     }
 
     @Test
@@ -202,12 +206,12 @@ class CVGeneratorServiceTest {
             cvStyleOptions = null
         )
         every { cvGeneratorValidationService.validateConfiguration(config, any<CVGenerationSnapshot>()) } returns Result.success(Unit)
-        coEvery { typstService.compile(any(), any(), any()) } returns Result.failure(IllegalArgumentException())
+        coEvery { typstService.compile(any(), any()) } returns Result.failure(IllegalArgumentException())
 
         val result = cvGeneratorService.generateCV(1, config)
 
         assertTrue { result.isFailure }
-        coVerify(exactly = 1) { typstService.compile(any(), any(), any()) }
+        coVerify(exactly = 1) { typstService.compile(any(), any()) }
     }
 
     @Test
@@ -218,11 +222,11 @@ class CVGeneratorServiceTest {
             cvStyleOptions = null
         )
         every { cvGeneratorValidationService.validateConfiguration(config, any<CVGenerationSnapshot>()) } returns Result.success(Unit)
-        coEvery { typstService.compile(any(), any(), any()) } returns Result.success(ByteArray(10))
+        coEvery { typstService.compile(any(), any()) } returns Result.success(ByteArray(10))
 
         val result = cvGeneratorService.generateCV(1, config)
 
         assertTrue { result.isSuccess }
-        coVerify(exactly = 1) { typstService.compile(any(), any(), any()) }
+        coVerify(exactly = 1) { typstService.compile(any(), any()) }
     }
 }

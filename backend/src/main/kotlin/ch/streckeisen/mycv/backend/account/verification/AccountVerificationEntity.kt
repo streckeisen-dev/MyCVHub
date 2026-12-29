@@ -16,5 +16,6 @@ class AccountVerificationEntity(
     var account: ApplicantAccountEntity,
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    var id: Long? = null
+    var id: Long? = null,
+    var emailVersion: Long? = null
 )

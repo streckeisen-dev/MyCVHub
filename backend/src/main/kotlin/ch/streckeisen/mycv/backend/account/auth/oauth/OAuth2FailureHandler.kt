@@ -14,6 +14,7 @@ private const val OAUTH_FAILURE_REDIRECT = "login/oauth-failure"
 
 @Component
 class OAuth2FailureHandler(
+    private val authorizationRequests: OAuth2AuthorizationRequestCookieRepository,
     @param:Value(value = $$"${my-cv.frontend.base-url}")
     private val frontendBaseUrl: String,
 ) : AuthenticationFailureHandler {
@@ -22,7 +23,12 @@ class OAuth2FailureHandler(
         response: HttpServletResponse,
         exception: AuthenticationException
     ) {
-        logger.error(exception) { "OAuth2 authentication failed" }
-        response.sendRedirect("${frontendBaseUrl}/$OAUTH_FAILURE_REDIRECT")
+        logger.warn { "OAuth2 authentication failed: ${exception.javaClass.simpleName}" }
+        val redirect = when {
+            authorizationRequests.githubLinkAccount(request) != null -> "account?githubLink=failed"
+            exception is GithubLinkRequiredException -> "$OAUTH_FAILURE_REDIRECT?linkRequired=true"
+            else -> OAUTH_FAILURE_REDIRECT
+        }
+        response.sendRedirect("${frontendBaseUrl}/$redirect")
     }
 }

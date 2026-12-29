@@ -12,6 +12,7 @@ import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.verify
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
@@ -92,8 +93,8 @@ class ApplicantAccountServiceTest {
                 OAuthIntegrationEntity(OAuthEntityId("github-id", OAuthType.GITHUB), savedAccount)
             )
 
-            every { findById(any()) } returns Optional.empty()
-            every { findById(eq(1)) } returns Optional.of(EXISTING_ACCOUNT)
+            every { findByIdForUpdate(any()) } returns Optional.empty()
+            every { findByIdForUpdate(eq(1)) } returns Optional.of(EXISTING_ACCOUNT)
             every { save(capture(accountSaveSlot)) } returns savedAccount
         }
         applicantAccountValidationService = mockk {
@@ -138,6 +139,8 @@ class ApplicantAccountServiceTest {
         assertEquals(VALID_ACCOUNT_UPDATE.city, accountSaveSlot.captured.accountDetails!!.city)
         assertEquals(VALID_ACCOUNT_UPDATE.country, accountSaveSlot.captured.accountDetails!!.country)
         assertEquals(EXISTING_ACCOUNT.password, accountSaveSlot.captured.password)
+        assertFalse(accountSaveSlot.captured.isVerified)
+        assertEquals(EXISTING_ACCOUNT.emailVersion + 1, accountSaveSlot.captured.emailVersion)
 
         val accountDto = updateResult.getOrThrow()
         assertEquals(1, accountDto.oauthIntegrations.size)

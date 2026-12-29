@@ -14,6 +14,7 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.verify
+import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
@@ -81,7 +82,7 @@ class OAuthIntegrationServiceTest {
         val account = result.getOrNull()
         assertNotNull(account)
         assertEquals(1, account!!.id)
-        verify(exactly = 0) { oauthIntegrationRepository.save(any()) }
+        verify(exactly = 0) { oauthIntegrationRepository.insert(any(), any(), any()) }
         verify(exactly = 0) { applicantAccountRepository.save(any()) }
     }
 
@@ -97,7 +98,7 @@ class OAuthIntegrationServiceTest {
             every { accessToken.tokenValue } returns "accessToken"
         }
         every { githubService.getUserEmail(oauthId, "accessToken") } returns Result.success(accountEmail)
-        every { applicantAccountRepository.findByEmail(any()) } returns Optional.empty()
+        every { applicantAccountRepository.existsByAccountDetailsEmailIgnoreCase(any()) } returns false
         every { authenticationValidationService.validateOAuthSignupRequest(eq(accountEmail)) } returns Result.success(
             Unit
         )
@@ -105,14 +106,13 @@ class OAuthIntegrationServiceTest {
         every { applicantAccountRepository.save(capture(accountSlot)) } returns mockk {
             every { id } returns 10
         }
-        val oauthIntegrationSlot = slot<OAuthIntegrationEntity>()
-        every { oauthIntegrationRepository.save(capture(oauthIntegrationSlot)) } returns mockk()
+        every { oauthIntegrationRepository.insert(oauthId, OAuthType.GITHUB.name, 10) } returns 1
 
         val result = oAuthIntegrationService.getOrCreateOAuthAccount(authentication, oauthId, OAuthType.GITHUB)
 
         assertTrue(result.isSuccess)
         verify(exactly = 1) { applicantAccountRepository.save(any()) }
-        verify(exactly = 1) { oauthIntegrationRepository.save(any()) }
+        verify(exactly = 1) { oauthIntegrationRepository.insert(oauthId, OAuthType.GITHUB.name, 10) }
 
         assertNotNull(accountSlot.captured)
         assertEquals(accountEmail, accountSlot.captured.username)
@@ -122,10 +122,7 @@ class OAuthIntegrationServiceTest {
         assertNull(accountSlot.captured.accountDetails)
         assertTrue(accountSlot.captured.oauthIntegrations.isEmpty())
 
-        assertNotNull(oauthIntegrationSlot.captured)
-        assertEquals(oauthId, oauthIntegrationSlot.captured.id.id)
-        assertEquals(OAuthType.GITHUB, oauthIntegrationSlot.captured.id.type)
-        assertEquals(10, oauthIntegrationSlot.captured.account.id)
+
     }
 
     @Test
@@ -141,7 +138,7 @@ class OAuthIntegrationServiceTest {
             every { accessToken.tokenValue } returns token
         }
         every { githubService.getUserEmail(oauthId, token) } returns Result.success(accountEmail)
-        every { applicantAccountRepository.findByEmail(any()) } returns Optional.empty()
+        every { applicantAccountRepository.existsByAccountDetailsEmailIgnoreCase(any()) } returns false
         every { authenticationValidationService.validateOAuthSignupRequest(eq(accountEmail)) } returns Result.failure(
             IllegalArgumentException("Username already taken")
         )
@@ -150,11 +147,11 @@ class OAuthIntegrationServiceTest {
 
         assertTrue(result.isFailure)
         verify(exactly = 0) { applicantAccountRepository.save(any()) }
-        verify(exactly = 0) { oauthIntegrationRepository.save(any()) }
+        verify(exactly = 0) { oauthIntegrationRepository.insert(any(), any(), any()) }
     }
 
     @Test
-    fun testGetOAuthAccountWithExistingNonAssociatedAccount() {
+    fun matchingVerifiedEmailRequiresExplicitLinking() {
         val oauthId = "unassociatedOAuthUser"
         val accountEmail = "unassociated@email.com"
         val token = "accessToken"
@@ -171,27 +168,12 @@ class OAuthIntegrationServiceTest {
                 token
             )
         } returns Result.success(accountEmail)
-        val oauthAccount = mockk<ApplicantAccountEntity> {
-            every { id } returns 5
-            every { accountDetails } returns mockk()
-            every { isVerified } returns true
-        }
-        every { applicantAccountRepository.findByEmail(eq(accountEmail)) } returns Optional.of(oauthAccount)
-        val oauthIntegrationSlot = slot<OAuthIntegrationEntity>()
-        every { oauthIntegrationRepository.save(capture(oauthIntegrationSlot)) } returns mockk {
-            every { account } returns oauthAccount
-        }
+        every { applicantAccountRepository.existsByAccountDetailsEmailIgnoreCase(accountEmail) } returns true
+        val result = oAuthIntegrationService.getOrCreateOAuthAccount(authentication, oauthId, OAuthType.GITHUB)
 
-        val result =
-            oAuthIntegrationService.getOrCreateOAuthAccount(authentication, oauthId, OAuthType.GITHUB)
-
-        assertTrue(result.isSuccess)
-        verify(exactly = 1) { oauthIntegrationRepository.save(any()) }
+        assertInstanceOf(GithubLinkRequiredException::class.java, result.exceptionOrNull())
+        verify(exactly = 0) { oauthIntegrationRepository.insert(any(), any(), any()) }
         verify(exactly = 0) { applicantAccountRepository.save(any()) }
-        assertNotNull(oauthIntegrationSlot.captured)
-        assertEquals(oauthId, oauthIntegrationSlot.captured.id.id)
-        assertEquals(OAuthType.GITHUB, oauthIntegrationSlot.captured.id.type)
-        assertEquals(5, oauthIntegrationSlot.captured.account.id)
     }
 
     @Test
@@ -213,17 +195,13 @@ class OAuthIntegrationServiceTest {
                 token
             )
         } returns Result.success(accountEmail)
-        every { applicantAccountRepository.findByEmail(eq(accountEmail)) } returns Optional.of(mockk {
-            every { id } returns 5
-            every { accountDetails } returns null
-            every { isVerified } returns true
-        })
+        every { applicantAccountRepository.existsByAccountDetailsEmailIgnoreCase(accountEmail) } returns true
 
         val result =
             oAuthIntegrationService.getOrCreateOAuthAccount(authentication, oauthId, OAuthType.GITHUB)
 
         assertTrue(result.isFailure)
-        verify(exactly = 0) { oauthIntegrationRepository.save(any()) }
+        verify(exactly = 0) { oauthIntegrationRepository.insert(any(), any(), any()) }
         verify(exactly = 0) { applicantAccountRepository.save(any()) }
     }
 
@@ -250,7 +228,7 @@ class OAuthIntegrationServiceTest {
             oAuthIntegrationService.getOrCreateOAuthAccount(authentication, oauthId, OAuthType.GITHUB)
 
         assertTrue(result.isFailure)
-        verify(exactly = 0) { oauthIntegrationRepository.save(any()) }
+        verify(exactly = 0) { oauthIntegrationRepository.insert(any(), any(), any()) }
         verify(exactly = 0) { applicantAccountRepository.save(any()) }
     }
 
@@ -274,7 +252,7 @@ class OAuthIntegrationServiceTest {
 
         assertTrue(result.isFailure)
         verify(exactly = 0) { githubService.getUserEmail(any(), any()) }
-        verify(exactly = 0) { oauthIntegrationRepository.save(any()) }
+        verify(exactly = 0) { oauthIntegrationRepository.insert(any(), any(), any()) }
         verify(exactly = 0) { applicantAccountRepository.save(any()) }
     }
 
