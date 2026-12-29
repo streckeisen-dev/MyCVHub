@@ -2,14 +2,17 @@ import { expect, it, vi } from 'vitest'
 import i18n from 'i18next'
 import '@/config/i18n.ts'
 
-// Use the application's i18next configuration with the generated catalogs offline.
-vi.mock('i18next-http-backend', async () => {
-  const { readFileSync } = await import('node:fs')
+// Keep the application configuration without requiring generated catalogs.
+vi.mock('i18next-http-backend', () => {
+  const messages: Record<string, string> = {
+    en: 'Example of {{styleName}} CV design',
+    de: 'Beispiel des {{styleName}} Lebenslauf-Designs'
+  }
   return {
     default: {
       type: 'backend',
       read(language: string, namespace: string) {
-        return JSON.parse(readFileSync(`public/locales/${language}/${namespace}.json`, 'utf8'))
+        return namespace === 'translation' && messages[language] ? { cv: { imageAlt: messages[language] } } : {}
       }
     }
   }
