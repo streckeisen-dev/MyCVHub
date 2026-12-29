@@ -16,6 +16,7 @@ import { Empty } from '@/components/Empty.tsx'
 import { Attribute, AttributeList } from '@/components/AttributeList.tsx'
 import { TFunction } from 'i18next'
 import { FaEdit, FaKey } from 'react-icons/fa'
+import { GithubLink } from '@/components/account/GithubLink.tsx'
 import { AccountDeleteButton } from '@/components/account/AccountDeleteButton.tsx'
 import { Link } from 'react-router-dom'
 import { getRoutePath, RouteId } from '@/config/RouteTree.tsx'
@@ -168,7 +169,10 @@ export function AccountPage(): React.ReactNode {
             )
           }
         >
-          <AttributeList attributes={getSecurityAttributes(t, account)} />
+          <div className="space-y-4">
+            <AttributeList attributes={getSecurityAttributes(t, account)} />
+            <GithubLink linked={account.oauthIntegrations.some(({ provider }) => provider === 'GITHUB')} />
+          </div>
         </AccountTile>
         <AccountTile title={t('account.accountMgmt.title')} action={<AccountDeleteButton />} />
       </div>
