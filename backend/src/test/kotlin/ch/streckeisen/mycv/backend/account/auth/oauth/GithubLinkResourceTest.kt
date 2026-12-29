@@ -5,14 +5,17 @@ import ch.streckeisen.mycv.backend.account.ApplicantAccountEntity
 import ch.streckeisen.mycv.backend.account.ApplicantAccountRepository
 import ch.streckeisen.mycv.backend.account.auth.ACCESS_TOKEN_NAME
 import ch.streckeisen.mycv.backend.account.auth.AuthTokenService
+import ch.streckeisen.mycv.backend.exceptions.LocalizedException
 import ch.streckeisen.mycv.backend.github.GithubService
 import com.github.kagkarlsson.scheduler.Scheduler
 import io.mockk.every
 import io.mockk.mockk
+import jakarta.persistence.EntityManager
 import jakarta.servlet.Filter
 import jakarta.servlet.http.Cookie
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -23,6 +26,7 @@ import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Primary
+import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.http.HttpHeaders
 import org.springframework.mock.web.MockHttpServletRequest
 import org.springframework.mock.web.MockHttpServletResponse
@@ -35,12 +39,14 @@ import org.springframework.security.oauth2.core.OAuth2AccessToken
 import org.springframework.security.oauth2.core.user.DefaultOAuth2User
 import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.web.servlet.MockMvc
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.springframework.test.web.servlet.setup.DefaultMockMvcBuilder
 import org.springframework.test.web.servlet.setup.MockMvcBuilders
+import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.web.context.WebApplicationContext
 import org.springframework.web.util.UriComponentsBuilder
@@ -48,6 +54,9 @@ import org.springframework.web.util.UriUtils
 import tools.jackson.databind.ObjectMapper
 import java.time.Instant
 import java.time.LocalDate
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 private const val LINK_PATH = "/api/oauth/github/link"
 private const val REQUEST_HEADER = "X-Requested-With"
@@ -65,6 +74,8 @@ class GithubLinkResourceTest {
     @Autowired private lateinit var accounts: ApplicantAccountRepository
     @Autowired private lateinit var integrations: OauthIntegrationRepository
     @Autowired private lateinit var links: GithubLinkService
+    @Autowired private lateinit var pendingLinks: PendingGithubLinkRepository
+    @Autowired private lateinit var entityManager: EntityManager
     @Autowired private lateinit var authTokens: AuthTokenService
     @Autowired private lateinit var registrations: ClientRegistrationRepository
     @Autowired private lateinit var authorizedClients: OAuth2AuthorizedClientService
@@ -146,6 +157,87 @@ class GithubLinkResourceTest {
         mvc.perform(post("$LINK_PATH/{id}", id).cookie(cookie(owner)).header(REQUEST_HEADER, REQUEST_VALUE))
             .andExpect(status().isBadRequest)
         assertFalse(integrations.existsById(OAuthEntityId(GITHUB_ID, OAuthType.GITHUB)))
+    }
+
+    @Test
+    fun onlyTheOwnerCanCancelAndCancellationPreventsConfirmation() {
+        val id = links.prepare(owner.id!!, GITHUB_ID, "github-owner", OWNER_EMAIL)
+        mvc.perform(delete("$LINK_PATH/{id}", id).cookie(cookie(other)).header(REQUEST_HEADER, REQUEST_VALUE))
+            .andExpect(status().isNoContent)
+        mvc.perform(get("$LINK_PATH/{id}", id).cookie(cookie(owner)))
+            .andExpect(status().isOk)
+
+        mvc.perform(delete("$LINK_PATH/{id}", id).cookie(cookie(owner)).header(REQUEST_HEADER, REQUEST_VALUE))
+            .andExpect(status().isNoContent)
+        entityManager.clear()
+
+        assertFalse(pendingLinks.existsById(owner.id!!))
+        mvc.perform(post("$LINK_PATH/{id}", id).cookie(cookie(owner)).header(REQUEST_HEADER, REQUEST_VALUE))
+            .andExpect(status().isBadRequest)
+        assertFalse(integrations.existsById(OAuthEntityId(GITHUB_ID, OAuthType.GITHUB)))
+    }
+
+    @Test
+    fun cleanupDeletesExpiredRequestsAndPreservesActiveRequests() {
+        links.prepare(owner.id!!, GITHUB_ID, "github-owner", OWNER_EMAIL)
+        links.prepare(other.id!!, "67890", "github-other", other.username)
+        pendingLinks.findById(owner.id!!).orElseThrow().expiresAt = Instant.now().minusSeconds(1)
+
+        links.removeExpiredLinks()
+        entityManager.clear()
+
+        assertFalse(pendingLinks.existsById(owner.id!!))
+        assertEquals("github-other", pendingLinks.findById(other.id!!).orElseThrow().githubLogin)
+    }
+
+    @Test
+    fun expiredConfirmationIsRejectedBeforeCleanup() {
+        val id = links.prepare(owner.id!!, GITHUB_ID, "github-owner", OWNER_EMAIL)
+        pendingLinks.findById(owner.id!!).orElseThrow().expiresAt = Instant.now().minusSeconds(1)
+
+        mvc.perform(get("$LINK_PATH/{id}", id).cookie(cookie(owner)))
+            .andExpect(status().isBadRequest)
+        mvc.perform(post("$LINK_PATH/{id}", id).cookie(cookie(owner)).header(REQUEST_HEADER, REQUEST_VALUE))
+            .andExpect(status().isBadRequest)
+
+        assertFalse(integrations.existsById(OAuthEntityId(GITHUB_ID, OAuthType.GITHUB)))
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    fun concurrentConfirmationsCanOnlyAssignTheGithubIdentityOnce() {
+        val githubIdentity = OAuthEntityId(GITHUB_ID, OAuthType.GITHUB)
+        val applicants = listOf(owner, other)
+        val executor = Executors.newFixedThreadPool(applicants.size)
+        try {
+            val ready = CountDownLatch(applicants.size)
+            val start = CountDownLatch(1)
+            val attempts = applicants.map { account ->
+                val accountId = account.id!!
+                val confirmation = links.prepare(accountId, GITHUB_ID, "shared-github-user", account.username)
+                executor.submit<Pair<Long, Result<Unit>>> {
+                    ready.countDown()
+                    check(start.await(5, TimeUnit.SECONDS))
+                    accountId to runCatching { links.confirm(accountId, confirmation) }
+                }
+            }
+            check(ready.await(5, TimeUnit.SECONDS))
+            start.countDown()
+
+            val results = attempts.map { it.get(10, TimeUnit.SECONDS) }
+            val winner = results.single { (_, result) -> result.isSuccess }.first
+            val failure = results.single { (_, result) -> result.isFailure }.second.exceptionOrNull()
+            assertTrue(failure is LocalizedException || failure is DataIntegrityViolationException)
+            assertEquals(winner, integrations.findById(githubIdentity).orElseThrow().account.id)
+        } finally {
+            executor.shutdownNow()
+            executor.awaitTermination(10, TimeUnit.SECONDS)
+            integrations.deleteById(githubIdentity)
+            applicants.forEach { account ->
+                pendingLinks.deleteById(account.id!!)
+                accounts.deleteById(account.id!!)
+            }
+        }
     }
 
     private fun githubAuthentication(): OAuth2AuthenticationToken {
