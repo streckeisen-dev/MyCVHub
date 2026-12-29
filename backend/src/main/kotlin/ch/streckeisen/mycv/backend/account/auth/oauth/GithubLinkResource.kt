@@ -10,6 +10,7 @@ import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository
 import org.springframework.security.oauth2.client.web.DefaultOAuth2AuthorizationRequestResolver
 import org.springframework.security.oauth2.core.endpoint.OAuth2AuthorizationRequest
+import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
@@ -46,6 +47,12 @@ class GithubLinkResource(
     @PostMapping("/{confirmationId}", headers = ["X-Requested-With=XMLHttpRequest"])
     fun confirm(@PathVariable confirmationId: UUID): ResponseEntity<Unit> {
         links.confirm(accountId(), confirmationId)
+        return ResponseEntity.noContent().build()
+    }
+
+    @DeleteMapping("/{confirmationId}", headers = ["X-Requested-With=XMLHttpRequest"])
+    fun cancel(@PathVariable confirmationId: UUID): ResponseEntity<Unit> {
+        links.cancel(accountId(), confirmationId)
         return ResponseEntity.noContent().build()
     }
 

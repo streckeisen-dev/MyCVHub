@@ -6,11 +6,14 @@ import ch.streckeisen.mycv.backend.exceptions.LocalizedException
 import ch.streckeisen.mycv.backend.locale.MYCV_KEY_PREFIX
 import jakarta.persistence.Entity
 import jakarta.persistence.Id
+import org.springframework.data.jpa.repository.Modifying
+import org.springframework.data.jpa.repository.Query
 import org.springframework.data.repository.CrudRepository
+import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
-import java.time.Instant
 import java.time.Duration
+import java.time.Instant
 import java.util.UUID
 
 private val LINK_LIFETIME = Duration.ofMinutes(5)
@@ -27,7 +30,15 @@ class PendingGithubLink(
     var expiresAt: Instant
 )
 
-interface PendingGithubLinkRepository : CrudRepository<PendingGithubLink, Long>
+interface PendingGithubLinkRepository : CrudRepository<PendingGithubLink, Long> {
+    @Modifying
+    @Query("DELETE FROM PendingGithubLink p WHERE p.accountId = :accountId AND p.confirmationId = :confirmationId")
+    fun deleteConfirmation(accountId: Long, confirmationId: UUID): Int
+
+    @Modifying
+    @Query("DELETE FROM PendingGithubLink p WHERE p.expiresAt <= :now")
+    fun deleteExpired(now: Instant): Int
+}
 
 @Service
 class GithubLinkService(
@@ -65,9 +76,23 @@ class GithubLinkService(
             throw LocalizedException(LINK_UNAVAILABLE)
         }
         requireAvailable(accountId, pending.githubId)
+        if (pendingLinks.deleteConfirmation(accountId, confirmationId) == 0) {
+            throw LocalizedException(LINK_UNAVAILABLE)
+        }
         // Insert-only. A concurrent attempt for the same GitHub ID cannot reassign an existing link.
         integrations.insert(pending.githubId, OAuthType.GITHUB.name, accountId)
-        pendingLinks.delete(pending)
+    }
+
+    @Transactional
+    fun cancel(accountId: Long, confirmationId: UUID) {
+        accounts.findByIdForUpdate(accountId).orElseThrow { LocalizedException(LINK_UNAVAILABLE) }
+        pendingLinks.deleteConfirmation(accountId, confirmationId)
+    }
+
+    @Scheduled(initialDelay = 60_000, fixedDelay = 60_000)
+    @Transactional
+    fun removeExpiredLinks() {
+        pendingLinks.deleteExpired(Instant.now())
     }
 
     private fun findPending(accountId: Long, confirmationId: UUID): PendingGithubLink =

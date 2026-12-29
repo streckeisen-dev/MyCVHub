@@ -227,6 +227,7 @@ frontend:
       success: "Deine E-Mail Addresse wurde erfolgreich verifiziert"
       error: "Deine E-Mail Addresse konnte nicht verifiziert werden"
     githubLink:
+      cancelFailed: "Die GitHub-Verknüpfung konnte nicht abgebrochen werden. Versuche es erneut."
       start: "GitHub verknüpfen"
       confirm: "Verknüpfung bestätigen"
       cancel: "Abbrechen"

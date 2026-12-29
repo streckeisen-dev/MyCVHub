@@ -228,6 +228,7 @@ frontend:
       success: "Successfully verified your email"
       error: "Failed to verify your email"
     githubLink:
+      cancelFailed: "Could not cancel GitHub linking. Try again."
       start: "Link GitHub"
       confirm: "Confirm link"
       cancel: "Cancel"

@@ -48,6 +48,22 @@ export function GithubLink({ linked }: { readonly linked: boolean }) {
     }
   }
 
+  async function cancel(id: string) {
+    setBusy(true)
+    try {
+      await AccountApi.cancelGithubLink(id, i18n.language)
+      setParams(current => {
+        const updated = new URLSearchParams(current)
+        if (updated.get('githubLink') === id) updated.delete('githubLink')
+        return updated
+      }, { replace: true })
+    } catch {
+      addErrorToast(t('account.githubLink.cancelFailed'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
   if (linked) return null
 
   if (confirmation && preview?.id === confirmation) {
@@ -58,7 +74,7 @@ export function GithubLink({ linked }: { readonly linked: boolean }) {
           <Button variant="primary" isDisabled={busy} onPress={() => void confirm(confirmation)}>
             {t('account.githubLink.confirm')}
           </Button>
-          <Button isDisabled={busy} onPress={() => setParams({}, { replace: true })}>
+          <Button isDisabled={busy} onPress={() => void cancel(confirmation)}>
             {t('account.githubLink.cancel')}
           </Button>
         </div>

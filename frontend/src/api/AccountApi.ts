@@ -107,6 +107,12 @@ async function confirmGithubLink(id: string, locale: string): Promise<void> {
   )
 }
 
+async function cancelGithubLink(id: string, locale: string): Promise<void> {
+  await extractErrorIfResponseIsNotOk(
+    await fetchFromApi(githubLinkPath(id), locale, { method: 'DELETE' })
+  )
+}
+
 function githubLinkPath(id: string): string {
   return `/oauth/github/link/${encodeURIComponent(id)}`
 }
@@ -125,5 +131,6 @@ export default {
   verifyAccount,
   startGithubLink,
   previewGithubLink,
-  confirmGithubLink
+  confirmGithubLink,
+  cancelGithubLink
 }
