@@ -4963,25 +4963,17 @@ __metadata:
   languageName: node
   linkType: hard
 
-"tailwind-variants@npm:3.3.1":
-  version: 3.3.1
-  resolution: "tailwind-variants@npm:3.3.1"
-  peerDependencies:
-    tailwind-merge: ">=3.0.0"
-    tailwindcss: "*"
-  peerDependenciesMeta:
-    tailwind-merge:
-      optional: true
-    tailwindcss:
-      optional: true
-  checksum: 10c0/dd0255f545b1f395540ec694de27df4c195bd06a2d38616a27d6fbe10273fa7f1f59a50bd3276b10db7275d18fcf386975d31e16046e1aa831223cbd361aa1b2
-  languageName: node
-  linkType: hard
-
 "tailwind-variants@npm:4.0.2":
   version: 4.0.2
   resolution: "tailwind-variants@npm:4.0.2"
   checksum: 10c0/b95f2eeb41f1bc8a44f5b0de7c2db56028d3065a2d756d8d6ec1fc5f235bbad4d291a5d0521e18156492198489cec144c9f7c073ed8d9af6d30b4d0f32032111
+  languageName: node
+  linkType: hard
+
+"tailwind-variants@npm:4.2.2":
+  version: 4.2.2
+  resolution: "tailwind-variants@npm:4.2.2"
+  checksum: 10c0/80ca137ac8add53e4475da43f198e89c304ef4ff701ef07d3d90d21ffc94e730f31bf3180622b1fb3fd1d2a0547394e8c24fb60fa3032d95f9e12f884ff5e37d
   languageName: node
   linkType: hard
 
@@ -5311,7 +5303,7 @@ __metadata:
     react-icons: "npm:^5.6.0"
     react-router-dom: "npm:7.18.7"
     sanitize-html: "npm:^2.18.2"
-    tailwind-variants: "npm:3.3.1"
+    tailwind-variants: "npm:4.2.2"
     tailwindcss: "npm:4.3.5"
     typescript: "npm:5.9.3"
     typescript-eslint: "npm:^8.74.0"
